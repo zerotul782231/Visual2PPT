@@ -1,0 +1,46 @@
+name: Windows checks
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        python-version: ['3.11', '3.12']
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install test dependencies
+        run: python -m pip install -r requirements-dev.txt
+      - name: Run tests
+        run: python -X utf8 -B -m unittest discover -s tests -v
+      - name: Build from the skill ZIP
+        shell: pwsh
+        run: |
+          $env:CODEX_HOME = Join-Path $env:RUNNER_TEMP 'visual2ppt-codex'
+          python -X utf8 -B package_skill.py dist/visual-to-ppt.zip
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Expand-Archive -LiteralPath dist/visual-to-ppt.zip -DestinationPath .agents/skills
+          $cli = '.agents/skills/visual-to-ppt/scripts/visual2ppt_cli.py'
+          $doctor = python -X utf8 -B $cli doctor | ConvertFrom-Json
+          if (-not $doctor.native_pptx_ready -or $doctor.native_backend.mode -ne 'bundled') {
+              throw 'Bundled PPTX backend not ready'
+          }
+          python -X utf8 -B examples/make_demo.py demo-fixed
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -X utf8 -B $cli --project demo-fixed prepare demo-fixed/request.json
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -X utf8 -B $cli --project demo-fixed build demo-fixed/draft.json
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -X utf8 -B $cli --project demo-fixed handoff dist/demo-handoff.zip --version v001
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -X utf8 -B $cli verify-handoff dist/demo-handoff.zip

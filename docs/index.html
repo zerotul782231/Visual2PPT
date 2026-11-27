@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Visual2PPT 是一个用于制作和修订可编辑 PPTX 的 Codex 技能。浏览三页样稿，在 Windows 上安装并用 WPS 编辑。">
+  <title>Visual2PPT · 可编辑 PPTX</title>
+  <link rel="stylesheet" href="./site.css">
+</head>
+<body>
+  <a class="skip" href="#main">跳到正文</a>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="./index.html" aria-current="page"><span class="brand-mark" aria-hidden="true"></span>Visual2PPT</a>
+      <nav aria-label="主导航">
+        <a href="#sample">样稿</a>
+        <a href="#start">安装与使用</a>
+        <a href="#support">支持范围</a>
+        <a href="./quickstart-en.html" lang="en">English</a>
+      </nav>
+    </div>
+  </header>
+  <main id="main">
+    <section class="hero wrap" aria-labelledby="title">
+      <div class="hero-copy">
+        <p class="eyebrow">Windows · Codex 与 WPS</p>
+        <h1 id="title">用参考素材制作<br>可编辑的 PPTX</h1>
+        <p class="hero-lede">把内容和视觉参考交给 Codex。生成的文本、形状、表格和图表可以在 WPS 中各自修改，后续也能只更新指定对象。</p>
+        <div class="actions">
+          <a class="button primary" href="#start">安装并试用</a>
+          <a class="button quiet" href="./assets/visual2ppt-demo.pptx" download>下载样稿 PPTX <span aria-hidden="true">↓</span></a>
+        </div>
+      </div>
+      <figure class="hero-sample">
+        <a href="./assets/preview-01.png" aria-label="打开样稿封面的原尺寸预览">
+          <img src="./assets/preview-01.png" alt="室内场景资产管理合成样稿的封面" width="1600" height="900" fetchpriority="high" decoding="async">
+        </a>
+        <figcaption><span>室内场景资产管理</span><span>合成示例 · WPS 预览</span></figcaption>
+      </figure>
+    </section>
+
+    <section class="sample-band" id="sample" aria-labelledby="sample-title">
+      <div class="wrap section-pad">
+        <div class="section-heading">
+          <div>
+            <h2 id="sample-title">在 WPS 打开样稿</h2>
+            <p>三页演示使用虚构数据。可以尝试改标题、移动流程节点，或从图表中打开数据工作簿。</p>
+          </div>
+          <a class="text-link" href="./assets/visual2ppt-demo.pptx" download>下载可编辑文件 <span aria-hidden="true">↓</span></a>
+        </div>
+        <div class="slide-grid">
+          <figure>
+            <a href="./assets/preview-01.png" aria-label="打开第 1 页封面预览"><img src="./assets/preview-01.png" alt="封面幻灯片，展示标题与独立图片" width="1600" height="900" loading="lazy" decoding="async"></a>
+            <figcaption><span>封面</span><span>文本与独立图片</span></figcaption>
+          </figure>
+          <figure>
+            <a href="./assets/preview-02.png" aria-label="打开第 2 页流程预览"><img src="./assets/preview-02.png" alt="流程幻灯片，展示可独立编辑的流程节点" width="1600" height="900" loading="lazy" decoding="async"></a>
+            <figcaption><span>流程</span><span>原生形状与连线</span></figcaption>
+          </figure>
+          <figure>
+            <a href="./assets/preview-03.png" aria-label="打开第 3 页数据预览"><img src="./assets/preview-03.png" alt="数据幻灯片，展示样稿的数据对象" width="1600" height="900" loading="lazy" decoding="async"></a>
+            <figcaption><span>数据</span><span>原生表格与图表</span></figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section class="wrap section-pad docs-section" id="start" aria-labelledby="start-title">
+      <div class="section-heading">
+        <div>
+          <h2 id="start-title">安装并生成第一份稿</h2>
+          <p>准备 Windows、Python 3.11 或更新版本、Codex 和 WPS 演示。以下命令在下载的仓库根目录中运行。</p>
+        </div>
+      </div>
+      <div class="instructions">
+        <div>
+          <h3>安装依赖并准备素材</h3>
+          <p>把 <code>skills/visual-to-ppt</code> 安装到仓库的 <code>.agents/skills</code>。新开会话后可调用 <code>$visual-to-ppt</code>。</p>
+          <pre aria-label="PowerShell 安装与素材生成命令"><code>python -m venv .venv
+$py = '.\.venv\Scripts\python.exe'
+&amp; $py -m pip install -r '.\skills\visual-to-ppt\requirements.txt'
+New-Item -ItemType Directory -Path '.\.agents\skills' -Force | Out-Null
+Copy-Item -LiteralPath '.\skills\visual-to-ppt' -Destination '.\.agents\skills' -Recurse
+&amp; $py '.\examples\make_demo.py' '.\demo-run' --inputs-only</code></pre>
+          <p class="hint">安装依赖需要下载 Python 包。示例编译使用本地素材，图片服务与额外 API Key 均按需配置。</p>
+        </div>
+        <div>
+          <h3>在 Codex 里发起任务</h3>
+          <p>在已下载的仓库中开启会话，给 Codex 指定资料、参考和输出目录。可以直接使用这段提示词。</p>
+          <pre class="prompt" aria-label="Codex 示例提示词"><code>使用 $visual-to-ppt 和 .venv/Scripts/python.exe。
+读取 demo-run/brief.txt、
+demo-run/style-reference.png 与 demo-run/illustration.png，
+制作用于课程演示的三页可编辑 PPTX。使用提供的插图，
+把工作产物写到 demo-run/presentation。</code></pre>
+          <p class="hint">生成后用 WPS 打开 PPTX。要回传修改，保存编辑副本并把它和交接包一起交给 Codex，说明要改的对象。</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="support-band" id="support" aria-labelledby="support-title">
+      <div class="wrap section-pad support-inner">
+        <div>
+          <h2 id="support-title">支持范围</h2>
+          <p>按两个角色提供素材，内容决定讲什么，参考决定版式。</p>
+        </div>
+        <dl class="support-list">
+          <div><dt>内容</dt><dd>本地图片、文字或公开论文 PDF。论文可保留页码和来源定位。</dd></div>
+          <div><dt>视觉参考</dt><dd>本地图片、文字风格说明或视频。视频需配置 FFmpeg，以静态抽帧作为参考。</dd></div>
+          <div><dt>原生公式</dt><dd>进阶能力，使用本机 Microsoft Office 安装中提供的转换资源。</dd></div>
+          <div><dt>可选生图</dt><dd>可配置图片服务补充插画。生成图仍可单独替换，并带可见标记。</dd></div>
+        </dl>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap site-footer">
+    <span>Visual2PPT Contributors</span>
+    <span>代码 MIT · 原创演示素材 CC BY 4.0</span>
+    <a href="./quickstart-en.html" lang="en">English quickstart</a>
+  </footer>
+</body>
+</html>

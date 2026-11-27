@@ -1,0 +1,4 @@
+interface:
+  display_name: "Visual2PPT"
+  short_description: "Build and revise editable, reference-led WPS presentations"
+  default_prompt: "Use $visual-to-ppt to turn my content and visual references into an editable presentation."

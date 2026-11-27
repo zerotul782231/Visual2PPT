@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Install Visual2PPT on Windows, build a demo deck with Codex, and edit its native slide objects in WPS Presentation.">
+  <title>English quickstart · Visual2PPT</title>
+  <link rel="stylesheet" href="./site.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="./index.html"><span class="brand-mark" aria-hidden="true"></span>Visual2PPT</a>
+      <nav aria-label="Main navigation">
+        <a href="./index.html#sample">Demo slides</a>
+        <a href="#setup">Setup</a>
+        <a href="./index.html" lang="zh-CN">简体中文</a>
+      </nav>
+    </div>
+  </header>
+  <main id="main" class="wrap english-main">
+    <header class="english-hero">
+      <p class="eyebrow">Windows · Codex and WPS</p>
+      <h1>English quickstart</h1>
+      <p class="hero-lede">Build an editable deck from a content brief and a separate visual reference. Revise native objects in WPS Presentation and send back a saved copy for targeted changes.</p>
+      <div class="actions">
+        <a class="button primary" href="#setup">Go to setup</a>
+        <a class="button quiet" href="./assets/visual2ppt-demo.pptx" download>Download demo PPTX <span aria-hidden="true">↓</span></a>
+      </div>
+    </header>
+    <section class="docs-section english-section" id="setup" aria-labelledby="setup-title">
+      <h2 id="setup-title">Set up the project</h2>
+      <p>Install Python 3.11 or newer, Codex, and WPS Presentation. Run these commands from the downloaded repository root in PowerShell. They install the skill in the repository’s <code>.agents/skills</code> folder.</p>
+      <pre aria-label="PowerShell setup commands"><code>python -m venv .venv
+$py = '.\.venv\Scripts\python.exe'
+&amp; $py -m pip install -r '.\skills\visual-to-ppt\requirements.txt'
+New-Item -ItemType Directory -Path '.\.agents\skills' -Force | Out-Null
+Copy-Item -LiteralPath '.\skills\visual-to-ppt' -Destination '.\.agents\skills' -Recurse
+&amp; $py '.\examples\make_demo.py' '.\demo-run' --inputs-only</code></pre>
+      <p class="hint">The demo uses local content and an included illustration. It needs no separate image-service API key.</p>
+    </section>
+    <section class="docs-section english-section" aria-labelledby="build-title">
+      <h2 id="build-title">Build and edit the demo</h2>
+      <p>Open a new Codex session in the repository, then send the following request.</p>
+      <pre class="prompt" aria-label="Codex sample prompt"><code>Use $visual-to-ppt and .venv/Scripts/python.exe.
+Read demo-run/brief.txt,
+demo-run/style-reference.png, and demo-run/illustration.png.
+Build a three-slide editable PPTX and use the supplied image.
+Write the project output under demo-run/presentation.</code></pre>
+      <p>Open the result in WPS. Try changing a title or a number in a chart’s data workbook. Save a copy, then pass that copy and the handoff archive to Codex for a specific revision.</p>
+    </section>
+    <section class="docs-section english-section" aria-labelledby="limits-title">
+      <h2 id="limits-title">Supported workflow</h2>
+      <p>Windows with Codex and WPS is the release target. Use text, local images, or a public paper as content. Use an image, a written style brief, or video stills as a reference. Video input requires FFmpeg. Native equations require local Microsoft Office conversion resources. Image generation can be configured separately.</p>
+      <a class="text-link" href="./index.html#support" lang="zh-CN">简体中文完整说明 <span aria-hidden="true">↗</span></a>
+    </section>
+  </main>
+  <footer class="wrap site-footer">
+    <span>Visual2PPT Contributors</span>
+    <span>MIT code · CC BY 4.0 original demo assets</span>
+    <a href="./index.html" lang="zh-CN">简体中文</a>
+  </footer>
+</body>
+</html>

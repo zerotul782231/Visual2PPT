@@ -1,0 +1,3 @@
+-r skills/visual-to-ppt/requirements.txt
+-r skills/visual-to-ppt/requirements-paper.txt
+reportlab==5.1.2

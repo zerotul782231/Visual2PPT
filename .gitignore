@@ -1,0 +1,23 @@
+# Local Python environments and compiled Python
+.venv/
+.agents/skills/
+__pycache__/
+*.py[cod]
+
+# Local projects and build output
+/demo-run/
+/demo-fixed/
+/build/
+/dist/
+/site-preview/
+
+# Local credentials and host-specific configuration
+.env
+.env.*
+LOCAL_WINDOWS_SETUP.md
+
+# Editor and desktop state
+.idea/
+.vscode/
+Thumbs.db
+.DS_Store
