@@ -1,4 +1,5 @@
 * text=auto eol=lf
 *.png -text
 *.pptx -text
+*.mp4 -text
 skills/visual-to-ppt/vendor/image-to-editable-ppt/* -text

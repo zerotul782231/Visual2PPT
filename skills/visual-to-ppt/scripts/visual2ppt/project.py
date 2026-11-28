@@ -10,6 +10,58 @@ from .io import checked_id, file_hash, fingerprint, project_path, read_json, wri
 
 DEFAULT_CANVAS = {"width": 1600, "height": 900}
 _SHA256 = re.compile(r"[a-f0-9]{64}\Z")
+PRESENTATION_PREFERENCES = {
+    "priority": ("quality_first", "balanced", "fidelity_first"),
+    "change_scope": ("within_slide", "restructure", "preserve_layout"),
+    "animation": ("none", "explanatory", "broad"),
+}
+DEFAULT_KEYFRAME_COUNT = "auto"
+DEFAULT_ASSET_POLICY = {
+    "allow_source_crops": True,
+    "allow_web_images": False,
+    "allow_ai_images": False,
+}
+
+
+def resolve_presentation_preferences(preferences: dict) -> dict:
+    allowed_keys = {*PRESENTATION_PREFERENCES, "keyframe_count"}
+    if not isinstance(preferences, dict) or preferences.keys() - allowed_keys:
+        raise ValueError("presentation_preferences must contain only priority, change_scope, animation or keyframe_count")
+    for key, choices in PRESENTATION_PREFERENCES.items():
+        if key in preferences and preferences[key] not in choices:
+            raise ValueError(f"presentation_preferences.{key} must be one of {', '.join(choices)}")
+    count = preferences.get("keyframe_count", DEFAULT_KEYFRAME_COUNT)
+    if count != DEFAULT_KEYFRAME_COUNT and (type(count) is not int or not 3 <= count <= 8):
+        raise ValueError('presentation_preferences.keyframe_count must be "auto" or an integer from 3 to 8')
+    return {**preferences, "keyframe_count": count}
+
+
+def resolve_asset_policy(policy: dict) -> dict:
+    if not isinstance(policy, dict) or policy.keys() - DEFAULT_ASSET_POLICY.keys():
+        raise ValueError("asset_policy must contain only allow_source_crops, allow_web_images or allow_ai_images")
+    for key, value in policy.items():
+        if type(value) is not bool:
+            raise ValueError(f"asset_policy.{key} must be true or false")
+    return {**DEFAULT_ASSET_POLICY, **policy}
+
+
+def ai_images_allowed(sources: dict) -> bool:
+    if not sources.get("keyframe_gate") and "asset_policy" not in sources:
+        return True  # Preserve the prior behavior for ungated projects without a policy.
+    return resolve_asset_policy(sources.get("asset_policy", {}))["allow_ai_images"]
+
+
+def _presentation_settings(request: dict, previous: dict) -> dict:
+    settings = {key: request.get(key, previous.get(key))
+                for key in ("presentation_preferences", "keyframe_gate", "asset_policy")
+                if key in request or key in previous}
+    if type(settings.get("keyframe_gate", False)) is not bool:
+        raise ValueError("keyframe_gate must be true or false")
+    if settings.get("keyframe_gate") or "presentation_preferences" in settings:
+        settings["presentation_preferences"] = resolve_presentation_preferences(settings.get("presentation_preferences", {}))
+    if settings.get("keyframe_gate") or "asset_policy" in settings:
+        settings["asset_policy"] = resolve_asset_policy(settings.get("asset_policy", {}))
+    return settings
 
 
 def prepare_sources(root: Path, request: dict, input_dir: Path, *, refresh: bool = False) -> dict:
@@ -48,16 +100,19 @@ def prepare_sources(root: Path, request: dict, input_dir: Path, *, refresh: bool
         roles.add(role)
     report_path = root / "checkpoints" / "01-sources.json"
     previous = read_json(report_path) if report_path.is_file() else {}
+    settings = _presentation_settings(request, previous)
     history = {key: list(versions) for key, versions in previous.get("source_history", {}).items()}
     _remember_versions(history, source_versions(previous))
-    if roles != {"content", "reference"}:
-        missing = sorted({"content", "reference"} - roles)
+    missing = sorted({"content", "reference"} - roles)
+    sample_ready_for_intake = settings.get("keyframe_gate") and "reference" in roles
+    if sample_ready_for_intake and all(source["kind"] != "video" for source in normalized):
+        raise ValueError("keyframe_gate requires a video reference")
+    if missing and not sample_ready_for_intake:
         result = {"schema_version": 1, "status": "needs_input", "missing_roles": missing,
-                  "sources": [], "source_history": history}
+                  "sources": [], "source_history": history, **settings}
         write_json(report_path, result)
         return result
-    previous = read_json(report_path) if report_path.is_file() and not refresh else {}
-    cached = {record["id"]: record for record in previous.get("sources", [])}
+    cached = {record["id"]: record for record in previous.get("sources", [])} if not refresh else {}
     evidence = []
     for source in normalized:
         if "local_sha256" in source:
@@ -83,10 +138,19 @@ def prepare_sources(root: Path, request: dict, input_dir: Path, *, refresh: bool
         evidence.append(record)
     result = {
         "schema_version": 1,
-        "status": "ready" if all(record["status"] == "ready" for record in evidence) else "needs_input",
+        "status": "ready" if not missing and all(record["status"] == "ready" for record in evidence) else "needs_input",
         "sources": evidence,
         "source_history": history,
+        **settings,
     }
+    if missing:
+        result["missing_roles"] = missing
+    count = settings.get("presentation_preferences", {}).get("keyframe_count", DEFAULT_KEYFRAME_COUNT)
+    if settings.get("keyframe_gate") and type(count) is int:
+        available = sum(len(record.get("frames", [])) for record in evidence
+                        if record["role"] == "reference" and record["status"] == "ready")
+        result["keyframe_candidates"] = {"available": available, "required": count,
+                                         "status": "ready" if available >= count else "insufficient"}
     result["source_versions"] = source_versions(result)
     _remember_versions(history, result["source_versions"])
     write_json(report_path, result)
@@ -149,7 +213,7 @@ def _remember_versions(history: dict, versions: dict) -> None:
             known.append(digest)
 
 
-def load_ready_sources(root: Path, *, version: str | None = None) -> dict:
+def load_ready_sources(root: Path, *, version: str | None = None, reference_only: bool = False) -> dict:
     if version is None:
         path = root / "checkpoints" / "01-sources.json"
     elif re.fullmatch(r"v[0-9]{3,}", version):
@@ -159,12 +223,17 @@ def load_ready_sources(root: Path, *, version: str | None = None) -> dict:
     if not path.is_file():
         raise ValueError("Prepare source and reference inputs or select a valid source release")
     sources = read_json(path)
-    if sources.get("status") != "ready":
+    if not reference_only and sources.get("status") != "ready":
         raise ValueError("Source or reference input still needs a decision")
+    records = sources["sources"]
+    if reference_only:
+        records = [record for record in records if record["role"] == "reference"]
+        if not records or any(record["status"] != "ready" for record in records):
+            raise ValueError("Visual references are not ready for a keyframe sample")
     versions = source_versions(sources)
     if sources.get("source_versions", versions) != versions:
         raise ValueError("Prepared source version index changed")
-    damaged = [record["id"] for record in sources["sources"] if not _assets_intact(root, record)]
+    damaged = [record["id"] for record in records if not _assets_intact(root, record)]
     if damaged:
         raise ValueError(f"Source artifacts changed or disappeared: {', '.join(damaged)}. Reprepare or restore the pinned artifacts.")
     return sources
@@ -209,6 +278,7 @@ def compile_draft(root: Path, draft: dict, sources: dict) -> tuple[dict, list[di
     if not isinstance(style, dict) or not style.get("description"):
         raise ValueError("Draft needs a style description derived from a confirmed reference")
     draft = copy.deepcopy(bind_draft_sources(draft, sources))
+    allow_generated = ai_images_allowed(sources)
     style = draft["style"]
     draft.setdefault("canvas", DEFAULT_CANVAS)
     evidence = {}
@@ -267,7 +337,7 @@ def compile_draft(root: Path, draft: dict, sources: dict) -> tuple[dict, list[di
                     from .sources import verify_source_image
 
                     verify_source_image(root, obj, evidence)
-                image, label, record = _compile_image(root, obj)
+                image, label, record = _compile_image(root, obj, allow_generated=allow_generated)
                 assets.append(record)
                 output_objects.append(image)
                 if label:
@@ -293,7 +363,7 @@ def _claim_id(ids: set[str], value: str) -> None:
     ids.add(value)
 
 
-def _compile_image(root: Path, obj: dict) -> tuple[dict, dict | None, dict]:
+def _compile_image(root: Path, obj: dict, *, allow_generated: bool) -> tuple[dict, dict | None, dict]:
     slot = obj.get("slot", {})
     kind = slot.get("kind", "user")
     if kind in {"user", "source"}:
@@ -311,7 +381,8 @@ def _compile_image(root: Path, obj: dict) -> tuple[dict, dict | None, dict]:
         raise ValueError(f"Illustration {obj['id']} must be tied to a prompt and a generation record")
     if not slot.get("prompt"):
         raise ValueError(f"Illustration {obj['id']} requires a prompt")
-    record = asset_record(root, obj["id"], slot) or {"object_id": obj["id"], "status": "missing"}
+    record = asset_record(root, obj["id"], slot) if allow_generated else None
+    record = record or {"object_id": obj["id"], "status": "missing"}
     generated = record["status"] == "generated"
     record["label_id"] = obj["id"] + "-ai-label"
     label_box = obj.get("label_box")

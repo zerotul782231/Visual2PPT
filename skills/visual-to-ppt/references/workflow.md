@@ -14,6 +14,8 @@ The content role supplies what to say. The reference role supplies how the pages
 
 Use available browsing tools for public source discovery or original paper context. Open the source material and verify details before placing them in a slide. Private, paid, or unavailable materials can be supplied as local files where supported. The video adapter stores still frames and actual frame times. Audio transcription and general HTML source import are roadmap items.
 
+For a concrete video reference, follow the [keyframe sample workflow](video-template-workflow.md). Save the project preferences, show finished editable samples and their original frames, then obtain explicit approval before continuing the full deck.
+
 ## Run the checkpoints
 
 Run the CLI with Python 3.11+ and this skill's `requirements.txt`. The package includes its native build backend. Add `requirements-paper.txt` for PDF extraction and rendering. Video needs FFmpeg and ffprobe on PATH, plus `requirements-video.txt` for the Bilibili downloader. Whole equations use `requirements-formula.txt` and the optional `MML2OMML_XSL` path to the Microsoft Office conversion resource installed on the user's computer. The optional image adapter uses the configured image skill's own credential and retry handling. Set `VISUAL2PPT_IMAGE_SKILL` to its skill directory if necessary.
@@ -26,7 +28,7 @@ Run the CLI with Python 3.11+ and this skill's `requirements.txt`. The package i
 ```
 
 - `prepare` exit 2 means the corresponding source or role needs input. Read `checkpoints/01-sources.json`. Confirm roles and inspect files at listed paths. Source identity includes the local file hash. `--refresh` rechecks the active inputs explicitly.
-- Create the draft as the agent or designer after inspecting the reference. Record a short style explanation and exact evidence locations. Match the source palette, typography, density, component language, and usable layout skeleton. Translate video motion into static page layout and hierarchy. For a paper, check the textual claim, original label, unit, data, and figure/table mapping.
+- Create the draft after inspecting the reference. Record a short style explanation and exact evidence locations. Match the source palette, typography, density, component language, and layout. For a paper, check the textual claim, original label, unit, data, and figure/table mapping.
 - The draft is a description of the intended objects. Keep adjacent text, containers, and illustrations independently editable. Use a separate picture for real source media. If exact original figure art is useful, crop only the documented figure region from the original PDF and place the citation separately. The adapter exposes `extract_paper_region` for a verified page and coordinate box in PDF points.
 - With a generated-asset slot, send only the actual illustration requirements. Use the source style description and slot aspect in the prompt. Consult the image skill for supported sizes. `--dry-run` validates the request locally. Reuse successful results for unchanged prompts. Inspect the actual image and logs if the provider fails or returns an uncertain result before starting a new request. A placeholder stays visibly marked as missing until replaced.
 - Each build creates a version under `versions/vNNN`. It publishes only after structural validation. `needs_wps` means WPS inspection is still pending.

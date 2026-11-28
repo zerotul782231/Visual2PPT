@@ -220,6 +220,12 @@ h3 { font-size: 1.19rem; }
 
 .text-link { display: inline-flex; width: fit-content; gap: .4rem; font-weight: 680; }
 
+.showcase-links { display: flex; flex-wrap: wrap; gap: .35rem 1rem; }
+.guide-link { margin-top: 1.15rem; }
+.video-showcase { padding-bottom: 1.1rem; }
+.video-guide { border-top: 1px solid var(--line); }
+.review-steps { margin-top: 1.75rem; }
+
 .slide-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -299,6 +305,8 @@ pre.prompt { white-space: pre-wrap; overflow-wrap: anywhere; }
 .english-section { padding-block: 1.4rem 1.8rem; border-top: 1px solid var(--line); }
 .english-section > a { margin-top: .85rem; }
 .english-section:last-child { padding-bottom: 2.7rem; }
+.english-section .slide-grid { margin-top: 1rem; }
+.english-section h3 { margin-top: 1.3rem; }
 
 @media (max-width: 900px) {
   .hero { gap: 2rem; }

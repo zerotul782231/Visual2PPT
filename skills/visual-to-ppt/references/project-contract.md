@@ -17,6 +17,46 @@ The CLI consumes UTF-8 JSON with schema version `1`. A project directory stores 
 
 Local input paths are relative to the request file; absolute input paths work as well. Video records may include `timestamps` with seconds or timecode. Review the source checkpoint for `evidence`, `frames`, exact locator, source status, and project-relative paths.
 
+## Keyframe sample review
+
+For a concrete video reference, set the following fields alongside `title` and `sources` in the intake request.
+
+```json
+{
+  "keyframe_gate": true,
+  "presentation_preferences": {
+    "priority": "quality_first",
+    "change_scope": "within_slide",
+    "animation": "explanatory",
+    "keyframe_count": 3
+  },
+  "asset_policy": {
+    "allow_source_crops": true,
+    "allow_web_images": false,
+    "allow_ai_images": false
+  }
+}
+```
+
+See the [video workflow](video-template-workflow.md#set-the-project-preferences) for all choices. An omitted preferences object keeps the project's prior choices. An explicit preferences object replaces them. Gated projects resolve the default asset policy on preparation. Legacy ungated projects without an asset policy keep their existing illustration behavior. The CLI can accept ready visual sources before the new content is ready for the full deck.
+
+After preparing the sources, select distinct video frame IDs from the source checkpoint. Write them in sample slide order in a manifest such as `{"schema_version":1,"frame_ids":["reference-frame001","reference-frame002","reference-frame003"]}`. A fixed `keyframe_count` requires exactly that many IDs. The video source's `max_frames` controls extraction candidates. A fixed count can report `keyframe_candidates.status: "insufficient"` when the prepared references supply too few frames. Create one finished editable page per frame, then export the exact sample PPTX to a WPS preview folder with the slide PNGs in page order.
+
+For a sample containing pictures, optionally record `asset_origins` in the manifest. Each entry specifies a one-based `slide_index`, native picture `object_id`, `origin` (`user`, `source_crop`, `web_image`, or `ai_image`), and `locator`. The CLI checks each declared picture against the current policy and the file, then records its embedded image hash. Review undeclared pictures in desktop-authored samples and in the final deck.
+
+```powershell
+& $visualPython -X utf8 -B $visualCli --project $visualProject register-keyframe-sample sample.pptx frames.json --preview-dir sample-wps
+```
+
+The registration command stores an immutable sample, preserves its WPS previews, and returns the sample ID and SHA-256. Give the user the sample PPTX and frame comparison. Once the user explicitly approves that version, use the returned ID and hash.
+
+```powershell
+& $visualPython -X utf8 -B $visualCli --project $visualProject approve-keyframe-sample $sampleId --sha256 $sampleSha
+& $visualPython -X utf8 -B $visualCli --project $visualProject start-keyframe-adaptation $sampleId
+```
+
+For an approved user-edited sample, render and register the returned PPTX as a new sample before recording approval. The adaptation command checks the approval and returns the saved source PPTX and a receipt. Copy that file to create the full deck and reuse its slides in WPS or PowerPoint. The generic `build` command creates new slides from a draft and is disabled for these projects. Changes to the prepared reference or effective preferences or asset policy require a new approval. Explicit choices equivalent to earlier defaults preserve the approval.
+
 ## Authoring draft
 
 ```json

@@ -14,7 +14,7 @@ from zipfile import BadZipFile
 from .assets import generate_asset
 from .handoff import make_handoff, verify_handoff
 from .io import file_hash, project_path, read_json, write_json
-from .project import compile_draft, load_ready_sources, prepare_sources
+from .project import ai_images_allowed, compile_draft, load_ready_sources, prepare_sources
 
 
 def release(root: Path, version: str | None = None) -> Path:
@@ -53,6 +53,9 @@ def publish(root: Path, design: dict, assets: list[dict], draft: dict, sources: 
             "deck": "deck.pptx", "deck_sha256": file_hash(deck),
             "slide_count": len(snapshot["slides"]), "operation": result,
         }
+        for key in ("keyframe_gate", "presentation_preferences", "asset_policy"):
+            if key in sources:
+                info[key] = sources[key]
         write_json(temporary / "design.json", design)
         write_json(temporary / "draft.json", draft)
         write_json(temporary / "sources.json", sources)
@@ -73,7 +76,12 @@ def build_deck(root: Path, draft_path: Path, *, from_sources: str | None = None)
     from .render import render_deck
     from .review import validate_chart_sources, validate_style_anchors
 
+    source_checkpoint = root / "checkpoints" / "01-sources.json"
+    if source_checkpoint.is_file() and read_json(source_checkpoint).get("keyframe_gate"):
+        raise ValueError("For a keyframe-gated project, use start-keyframe-adaptation and adapt a copy of the approved PPTX")
     source_report = load_ready_sources(root, version=from_sources)
+    if source_report.get("keyframe_gate"):
+        raise ValueError("For a keyframe-gated project, use start-keyframe-adaptation and adapt a copy of the approved PPTX")
     draft = read_json(draft_path)
     design, assets = compile_draft(root, draft, source_report)
     validate_style_anchors(design)
@@ -265,6 +273,15 @@ def make_parser() -> argparse.ArgumentParser:
     build = commands.add_parser("build", help="Compile a design into a new native PPTX version")
     build.add_argument("draft", type=Path)
     build.add_argument("--from-sources", help="Use the source snapshot of a preserved version")
+    sample = commands.add_parser("register-keyframe-sample", help="Register an editable keyframe PPTX and ordered previews")
+    sample.add_argument("pptx", type=Path)
+    sample.add_argument("manifest", type=Path)
+    sample.add_argument("--preview-dir", type=Path, required=True)
+    approve = commands.add_parser("approve-keyframe-sample", help="Record explicit approval of one exact keyframe sample")
+    approve.add_argument("sample_id")
+    approve.add_argument("--sha256", required=True, help="Exact SHA-256 of the approved sample PPTX")
+    adaptation = commands.add_parser("start-keyframe-adaptation", help="Open the full-deck phase from an approved sample")
+    adaptation.add_argument("sample_id")
     status = commands.add_parser("status", help="Read the project checkpoints")
     status.add_argument("--version")
     record = commands.add_parser("record-wps", help="Attach actual WPS page exports and evidence")
@@ -312,6 +329,8 @@ def run(args: argparse.Namespace) -> dict:
         return result
     if args.command == "generate-assets":
         ready = load_ready_sources(root)
+        if not ai_images_allowed(ready):
+            raise ValueError("AI image generation is disabled by asset_policy.allow_ai_images")
         draft = read_json(args.draft)
         compile_draft(root, draft, ready)
         slots = {obj["id"]: obj["slot"] for slide in draft["slides"] for obj in slide["objects"]
@@ -323,6 +342,20 @@ def run(args: argparse.Namespace) -> dict:
         return {"assets": [generate_asset(root, id_, slots[id_], dry_run=args.dry_run) for id_ in ids]}
     if args.command == "build":
         return build_deck(root, args.draft, from_sources=args.from_sources)
+    if args.command == "register-keyframe-sample":
+        from .keyframes import manifest_frame_ids, register_sample
+        manifest = read_json(args.manifest)
+        frame_ids = manifest_frame_ids(manifest)
+        preview_pages = ordered_wps_previews(args.preview_dir, len(frame_ids), manifest)
+        if "asset_origins" in manifest and not isinstance(manifest["asset_origins"], list):
+            raise ValueError("asset_origins must be a list of picture provenance declarations")
+        return register_sample(root, args.pptx, frame_ids, preview_pages, asset_origins=manifest.get("asset_origins"))
+    if args.command == "approve-keyframe-sample":
+        from .keyframes import approve_sample
+        return approve_sample(root, args.sample_id, args.sha256)
+    if args.command == "start-keyframe-adaptation":
+        from .keyframes import start_adaptation
+        return start_adaptation(root, args.sample_id)
     if args.command == "revise":
         return revise_deck(root, args.returned_deck, args.changes, args.from_version, args.reflow)
     if args.command == "record-wps":
@@ -341,7 +374,10 @@ def run(args: argparse.Namespace) -> dict:
         if args.version:
             raise
         version = None
-    return {"sources": read_json(sources).get("status") if sources.is_file() else None, "version": version}
+    current = read_json(sources) if sources.is_file() else {}
+    settings = {key: current[key] for key in ("keyframe_gate", "presentation_preferences", "asset_policy", "keyframe_candidates")
+                if key in current}
+    return {"sources": current.get("status"), "version": version, **settings}
 
 
 def doctor() -> dict:

@@ -2,11 +2,11 @@
 
 用内容素材和视觉参考制作可在 WPS 二次编辑的 PPTX。Codex 根据参考设计幻灯片，Visual2PPT 将文字、形状、表格和图表编译成原生对象。图片可以单独替换，交接包保存来源、对象 ID 及版本。
 
-[English quickstart](README.en.md) · [项目文档站](docs/index.html) · [下载可编辑样稿](docs/assets/visual2ppt-demo.pptx)
+[English quickstart](README.en.md) · [项目文档站](docs/index.html) · [静态样稿](docs/assets/visual2ppt-demo.pptx) · [DFS 关键帧样稿](docs/assets/dfs-video-sample.pptx) · [DFS 全稿](docs/assets/dfs-video-demo.pptx)
 
 ## 快速开始
 
-需要 Windows、Codex、Python 3.11 或更新版本。使用 WPS 演示查看和编辑成稿。基础示例使用附带的原创示意图。
+准备 Windows、Python 3.11 或 3.12、Codex 和 WPS 演示。基础示例使用附带的原创示意图。安装依赖时需要下载 Python 包，构建基础示例可使用本地素材。
 
 1. 在本地仓库根目录打开 PowerShell，创建 Python 环境并安装一个仓库级技能。
 
@@ -50,6 +50,66 @@
 
 固定稿输出为 `demo-fixed/versions/v001/deck.pptx`。每次成功构建写入新版本。对首次运行或不同草稿，可以用 `inspect-layout` 检查几何，以 `status` 查看发布状态。
 
+## 从视频关键帧改编
+
+适用于参考具体视频的构图或教学顺序。将 FFmpeg 和 ffprobe 加入 PATH，在 WPS 中检查原生对象和实际放映。先制作可编辑的关键帧样稿，确认版本后再将其用于全稿。生成下面的参考视频还需要带 `libx264` 编码器的 FFmpeg。
+
+### 项目设置
+
+在 `request.json` 顶层启用 `keyframe_gate`，配置 `presentation_preferences` 和 `asset_policy`。下面是自动选帧和默认素材许可的示例，与 `title`、`sources` 放在同一个对象中。
+
+```json
+{
+  "keyframe_gate": true,
+  "presentation_preferences": {
+    "priority": "quality_first",
+    "change_scope": "within_slide",
+    "animation": "explanatory",
+    "keyframe_count": "auto"
+  },
+  "asset_policy": {
+    "allow_source_crops": true,
+    "allow_web_images": false,
+    "allow_ai_images": false
+  }
+}
+```
+
+`keyframe_count` 默认为 `"auto"`，通常选 3–8 个有代表性的画面，总稿只有一两页时按总页数选。需要固定页数时，可设为 3–8 之间的整数，例如 `"keyframe_count": 5`。每个选中的画面对应一张样稿。候选画面不足时，可以补抽或指定更多时间点。
+
+三个素材开关均可省略。可使用获准的源画面裁图，默认不加入网页图片或 AI 生图。按项目分别开启后，仍需核对网页图片的来源和使用许可，对 AI 生图保留可见标记。[视频工作流](skills/visual-to-ppt/references/video-template-workflow.md)
+
+### 复现公开 DFS 课件
+
+英文 DFS 课件使用项目自制的参考视频，在第 1、4、7 秒对应三个样稿页面。示例将三个素材开关显式设为 `false`，用原创原生对象制作教学内容。可直接打开成稿查看，也可用以下步骤重建。[参考视频](docs/assets/dfs-reference.mp4)
+
+1. 从仓库根目录创建一个新的项目目录。
+
+   ```powershell
+   $videoProject = '.\video-run'
+   & $visualPython '.\examples\make_video_demo.py' sample $videoProject
+   ```
+
+   此命令生成 `dfs-reference.mp4`、`request.json`、`keyframes.json` 和 `dfs-sample.pptx`，并准备来源记录。
+
+2. 用 WPS 打开 `video-run/dfs-sample.pptx`。比对参考视频和三张样页，检查版式和原生对象。放映时核对第 2 页经一次点击显示 `Next visit: E`。把同一个版本按页导出为 PNG，例如 `video-run/sample-wps/Slide1.png` 至 `Slide3.png`。
+
+   ```powershell
+   $sample = & $visualPython -X utf8 -B $visualCli --project $videoProject register-keyframe-sample (Join-Path $videoProject 'dfs-sample.pptx') (Join-Path $videoProject 'keyframes.json') --preview-dir (Join-Path $videoProject 'sample-wps') | ConvertFrom-Json
+   $sample | Select-Object sample_id, deck_sha256, pages
+   ```
+
+   登记记录包含原始帧 ID、时间、对应样稿页及哈希。发给确认者的样稿应与登记的版本一致。已编辑的副本需要重新导出并登记。
+
+3. 明确确认这一版本后，用登记返回的样稿 ID 和 SHA-256 执行批准，再运行适配。
+
+   ```powershell
+   & $visualPython -X utf8 -B $visualCli --project $videoProject approve-keyframe-sample $sample.sample_id --sha256 $sample.deck_sha256
+   & $visualPython '.\examples\make_video_demo.py' adapt $videoProject $sample.sample_id
+   ```
+
+   `video-run/dfs-final.pptx` 原样复用三张批准页并追加两页，`video-run/reuse-report.json` 保存复用核对结果。用 WPS 重新打开全稿，核对原生对象、版式和演示播放。自有视频项目可用 `start-keyframe-adaptation <sample-id>` 取回批准样稿的路径和回执，再从副本接续制稿。视觉参考、展示偏好或素材许可发生变化时，先登记并确认新的样稿。[关键帧项目契约](skills/visual-to-ppt/references/project-contract.md#keyframe-sample-review)
+
 ## 编辑、回传与交接
 
 1. 在 WPS 打开成稿，用「另存为」保存自己的编辑副本，保留原始成稿。选择需要 Codex 再改的页和对象，并把副本路径告诉它。
@@ -81,7 +141,7 @@
 | --- | --- |
 | 使用文字或图片 | 将内容与视觉参考分别提供。可以使用本地图片、UTF-8 文本或书面参考。 |
 | 使用论文 | 安装 `requirements-paper.txt`。支持本地 PDF、公开 PDF、arXiv 链接或能定位公开 PDF 的出版页。请复核图表原值、单位和段落出处。 |
-| 把视频作为风格参考 | 将 FFmpeg 和 ffprobe 加入 PATH。公开 B 站还需 `requirements-video.txt`。视频提供参考帧与时间位置。 |
+| 按视频画面改编 | 将 FFmpeg 和 ffprobe 加入 PATH。访问可取得的公开 B 站来源还需 `requirements-video.txt`；若来源不可直接访问，可提供获准使用的本地视频或截图。[视频工作流](skills/visual-to-ppt/references/video-template-workflow.md) |
 | 插入原生公式 | 安装 `requirements-formula.txt`。使用本机合法安装的 Microsoft Office 转换资源。必要时把 `MML2OMML_XSL` 指向该文件，按 `doctor` 的公式状态确认。 |
 | 生成缺失示意图 | 在 Codex 配置可用的 `gpt-image-2-6` 适配器，或把 `VISUAL2PPT_IMAGE_SKILL` 指向该技能。生成图保留为独立图片，附可编辑标注。 |
 
@@ -106,7 +166,9 @@ Windows 上的 WPS 是本版本的实机验收目标。查看 [工作流](skills
 
 ## 开发与本地预览
 
-首发在 Windows、Python 3.12 和 WPS 上验收。54 项测试覆盖构建、来源、原生公式及回传。网站样稿使用合成数据，三张预览为同一 PPTX 的 WPS 实际导出。
+源码按用途分为 `skills/visual-to-ppt/`（技能与 CLI）、`examples/`（复现示例）、`tests/`（回归测试）和 `docs/`（双语网站与演示文件）。
+
+持续集成使用 Windows 上的 Python 3.11 和 3.12，覆盖编译、来源、关键帧登记和回传。用 WPS 检查真实的排版、可编辑对象和视频课件放映。站点展示两个自制示例及其 WPS 预览。
 
 ```powershell
 & $visualPython -m pip install -r '.\requirements-dev.txt'
@@ -114,9 +176,11 @@ Windows 上的 WPS 是本版本的实机验收目标。查看 [工作流](skills
 & $visualPython -X utf8 -B -m http.server 8000 --bind 127.0.0.1 --directory docs
 ```
 
-打开 `http://127.0.0.1:8000/`，用 Ctrl+C 停止本地服务。公式测试会按本机转换资源启用。视频测试在 FFmpeg 和 ffprobe 可用时运行。
+打开 `http://127.0.0.1:8000/`，用 Ctrl+C 停止本地服务。安装公式依赖和本机 Office 转换资源后可运行原生公式测试。视频测试在 FFmpeg 和 ffprobe 可用时运行。
 
-用 `python package_skill.py dist/visual-to-ppt-v0.1.0.zip` 构建技能 ZIP。若收到的是本地 Git bundle，可先用 `git clone Visual2PPT-v0.1.0.bundle Visual2PPT` 取出仓库。以后发布到 GitHub 时，在仓库 Settings → Pages 选择 **Deploy from a branch**、`main` 与 `/docs`。发布附件包括技能包、样稿、交接包和 SHA-256 校验值。
+用 `python package_skill.py dist/visual-to-ppt.zip` 构建技能 ZIP。若收到的是本地 Git bundle，可设置 `$bundlePath` 为实际文件路径，再用 `git clone $bundlePath Visual2PPT` 取出仓库。候选交付包含 Git bundle、技能 ZIP、离线站点 ZIP 和 SHA-256 校验清单，两套演示文件随站点提供。
+
+向 GitHub 推送后，在仓库 Settings → Pages 选择 **Deploy from a branch**、`main` 与 `/docs`，保存并等待部署。站点地址以 Pages 设置页的结果为准。[GitHub Pages 发布来源说明](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
 
 ## 许可
 
