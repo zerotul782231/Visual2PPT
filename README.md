@@ -1,3 +1,7 @@
+> [前排提醒]：该项目及以下内容，为我大学生某项大作业，本人实力有限且很菜，不足之处还请多多海涵，也欢迎各位大佬们提issues和pr喵。
+
+<img src="docs/assets/readme-illustration.jpg" alt="前排提醒插图" width="300">
+
 # Visual2PPT
 
 用内容素材和视觉参考制作可在 WPS 二次编辑的 PPTX。Codex 根据参考设计幻灯片，Visual2PPT 将文字、形状、表格和图表编译成原生对象。图片可以单独替换，交接包保存来源、对象 ID 及版本。
