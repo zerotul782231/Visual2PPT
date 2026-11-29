@@ -21,7 +21,7 @@ class WorkflowTests(unittest.TestCase):
         self.addCleanup(self.directory.cleanup)
         self.root = Path(self.directory.name)
         Image.new("RGB", (48, 36), "green").save(self.root / "参考.png")
-        self.request = {"schema_version": 1, "sources": [
+        self.request = {"schema_version": 1, "presentation_preferences": {"change_scope": "within_slide"}, "sources": [
             {"id": "content", "role": "content", "kind": "text", "value": "Verifiable test facts"},
             {"id": "reference", "role": "reference", "kind": "image", "value": "参考.png"},
         ]}
@@ -84,6 +84,59 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(objects["picture-slot"]["path"], "assets/real.png")
         self.assertEqual(objects["picture-slot"]["type"], "image")
         self.assertEqual(objects["picture-slot"]["slot"]["kind"], "user")
+
+    def test_image_only_replica_can_build_and_archive_native_objects(self):
+        request = {"schema_version": 1, "sources": [self.request["sources"][1]]}
+        prepared = prepare_sources(self.root, request, self.root)
+        self.assertEqual(prepared["status"], "ready")
+        self.assertEqual(prepared["presentation_preferences"], {
+            "priority": "fidelity_first", "change_scope": "replicate_only", "animation": "none", "keyframe_count": "auto",
+        })
+        source = prepared["sources"][0]
+        draft = {"schema_version": 1, "title": "Image replica", "canvas": {"width": 1200, "height": 900},
+                 "style": {"source_ids": ["reference"], "description": "Green visual reference."}, "slides": [
+            {"id": "replica", "objects": [
+                {"id": "reproduced-block", "type": "shape", "kind": "rect", "box": [70, 120, 340, 520],
+                 "style": {"fill": "#008000"}},
+                {"id": "source-visual", "type": "image", "box": [550, 120, 520, 390],
+                 "path": source["artifacts"][0]["path"], "slot": {"kind": "source"}, "evidence": ["reference-image"]},
+            ]},
+        ]}
+        draft_path = self.root / "replica-draft.json"
+        write_json(draft_path, draft)
+        built = build_deck(self.root, draft_path)
+        self.assertEqual(built["presentation_preferences"], prepared["presentation_preferences"])
+        self.assertEqual(built["operation"]["layout"]["max_repairs"], 0)
+        folder = release(self.root, built["version"])
+        snapshot = read_json(folder / "snapshot.json")
+        self.assertEqual([obj["type"] for obj in snapshot["slides"][0]["objects"]], ["shape", "image"])
+        self.assertIn("reference-image", read_json(folder / "design.json")["slides"][0]["notes"])
+        archive = self.root / "replica-handoff.zip"
+        make_handoff(self.root, folder, archive)
+        self.assertEqual(verify_handoff(archive)["version"], built["version"])
+
+    def test_staged_intake_applies_replica_defaults_when_reference_arrives(self):
+        content = {"id": "unused-target", "role": "content", "kind": "text",
+                   "file": True, "value": "missing-target.txt"}
+        request = {"schema_version": 1, "sources": [content]}
+        first = prepare_sources(self.root, request, self.root)
+        self.assertEqual(first["missing_roles"], ["reference"])
+        self.assertEqual(first["sources"], [])
+
+        request["sources"].append(self.request["sources"][1])
+        prepared = prepare_sources(self.root, request, self.root)
+        self.assertEqual(prepared["status"], "ready")
+        self.assertEqual(prepared["presentation_preferences"]["change_scope"], "replicate_only")
+        self.assertEqual(list(prepared["source_versions"]), ["reference"])
+        self.assertFalse((self.root / "sources" / "unused-target").exists())
+
+    def test_written_style_retains_general_authoring(self):
+        content = self.request["sources"][0]
+        style = {"id": "reference", "role": "reference", "kind": "style", "value": "Native shapes on white"}
+        prepared = prepare_sources(self.root, {"schema_version": 1, "sources": [content, style]}, self.root)
+        self.assertEqual(prepared["status"], "ready")
+        self.assertNotIn("presentation_preferences", prepared)
+        self.assertEqual([item["role"] for item in prepared["sources"]], ["content", "reference"])
 
 
 if __name__ == "__main__":

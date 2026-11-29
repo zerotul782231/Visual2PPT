@@ -206,6 +206,7 @@ def main():
     (root / "brief.txt").write_text(brief, encoding="utf-8")
     write(root / "request.json", {
         "schema_version": 1, "title": "可替换的场景资产",
+        "presentation_preferences": {"priority": "quality_first", "change_scope": "within_slide", "animation": "none"},
         "sources": [
             {"id": "demo-content", "role": "content", "kind": "text", "file": True, "value": "brief.txt"},
             {"id": "demo-style", "role": "reference", "kind": "image", "value": "style-reference.png"},

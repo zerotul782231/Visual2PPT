@@ -1,16 +1,18 @@
 # Visual2PPT quickstart
 
-Visual2PPT helps Codex turn source content and visual references into an
-editable PPTX for WPS Presentation. Text, shapes, tables, charts, and picture
-slots retain their identities across edits.
+Visual2PPT recreates concrete video or image references as editable PPTX for
+WPS Presentation. It preserves visible text, content, and layout by default,
+rebuilding recognizable elements as native objects. Choose adaptation
+explicitly to incorporate separately supplied content.
 
 [中文完整教程](README.md) · [Static demo](docs/assets/visual2ppt-demo.pptx) · [DFS keyframe sample](docs/assets/dfs-video-sample.pptx) · [DFS full deck](docs/assets/dfs-video-demo.pptx)
 
 ## Install and run on Windows
 
 Open PowerShell at the repository root. Use Python 3.11 or 3.12, Codex, and
-WPS Presentation. The base quickstart uses supplied artwork and no extra API
-key or Office stylesheet.
+WPS Presentation. The static example explicitly adapts a brief, a reference
+image, and supplied artwork. It runs without an extra API key or Office
+stylesheet.
 
 ```powershell
 python -m venv .venv
@@ -32,10 +34,11 @@ You can extract the versioned skill ZIP into `.agents/skills/` in place of the
 copy step. Open Codex from this repository and select `$visual-to-ppt`.
 [Codex skill discovery](https://learn.chatgpt.com/docs/build-skills#where-codex-loads-local-skills)
 
-> Use $visual-to-ppt and this repository's .venv\Scripts\python.exe. Create
-> a 3-slide editable deck from demo-run/brief.txt, style-reference.png and
-> illustration.png. Keep the native chart data and table editable. Use the
-> supplied artwork. Return the actual PPTX path.
+> Use $visual-to-ppt and this repository's .venv\Scripts\python.exe. Choose
+> adaptation with change_scope set to within_slide. Use demo-run/brief.txt
+> for content, style-reference.png for layout, and the supplied illustration.
+> Build three editable slides with native chart data and tables and return
+> the PPTX path.
 
 Open the returned `versions/vNNN/deck.pptx` in WPS. Save your changes to a
 copy before asking Codex to make a targeted revision. Keep the release
@@ -52,20 +55,22 @@ object structure.
 & $visualPython -X utf8 -B $visualCli --project '.\demo-fixed' build '.\demo-fixed\draft.json'
 ```
 
-## Adapt a video reference
+## Replicate or adapt a visual reference
 
-Add FFmpeg and ffprobe to PATH. The demo clip generator requires an FFmpeg
-build with the `libx264` encoder. For your own concrete video reference,
-keep these settings at the top level of the intake request, alongside its
-`title` and `sources`.
+A concrete image can be the sole source for its replica. Pure replicas ignore
+separate target content. A concrete video replica requires keyframe sample
+approval before proceeding. Add FFmpeg and ffprobe to PATH. The example clip
+generator needs an FFmpeg build with the `libx264` encoder.
+
+These are the defaults for new concrete image or video projects. Optional
+settings go alongside `title` and `sources` in the intake request.
 
 ```json
 {
-  "keyframe_gate": true,
   "presentation_preferences": {
-    "priority": "quality_first",
-    "change_scope": "within_slide",
-    "animation": "explanatory",
+    "priority": "fidelity_first",
+    "change_scope": "replicate_only",
+    "animation": "none",
     "keyframe_count": "auto"
   },
   "asset_policy": {
@@ -76,16 +81,21 @@ keep these settings at the top level of the intake request, alongside its
 }
 ```
 
+To incorporate new content, explicitly set `change_scope` to
+`preserve_layout`, `within_slide`, or `restructure`. A loose written style
+brief with separate content uses the normal authoring workflow.
+
 `keyframe_count` defaults to `"auto"`. It usually selects 3–8 representative
 frames and uses the requested slide count for a one- or two-page deck. Enter
 an integer from 3 through 8, such as `5`, for a fixed sample length. If
 candidates are insufficient, extract more frames or provide extra timestamps.
-Omitted asset options allow approved crops from the source and keep
-web images and AI-generated images disabled.
+Omitted asset options allow approved source crops and keep web and AI images
+disabled. Pure replica mode disables AI illustration generation.
 
-The English DFS example uses a self-made reference video and associates three
-editable sample pages with frames at 1, 4, and 7 seconds. The example turns
-all three asset options off and uses original native slide objects.
+The English DFS example explicitly uses `quality_first`, `within_slide`, and
+`explanatory` to demonstrate adaptation. It associates three editable sample
+pages with frames at 1, 4, and 7 seconds from the self-made video. All three
+asset options are off, and the deck uses original native slide objects.
 [Watch the reference video](docs/assets/dfs-reference.mp4)
 
 1. Generate the reference video and sample from the repository root.

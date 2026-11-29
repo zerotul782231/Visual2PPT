@@ -10,8 +10,8 @@ from PIL import Image
 
 from .io import checked_id, file_hash, fingerprint, project_path, read_json, write_json
 from .project import (
-    DEFAULT_ASSET_POLICY, DEFAULT_KEYFRAME_COUNT, load_ready_sources,
-    resolve_asset_policy, resolve_presentation_preferences,
+    DEFAULT_ASSET_POLICY, DEFAULT_KEYFRAME_COUNT, effective_asset_policy, is_replica_only,
+    load_ready_sources, resolve_presentation_preferences,
 )
 from .revision import snapshot_deck
 
@@ -45,7 +45,7 @@ def _reference_context(sources: dict) -> dict:
     preferences = resolve_presentation_preferences(sources.get("presentation_preferences", {}))
     if preferences["keyframe_count"] == DEFAULT_KEYFRAME_COUNT:
         del preferences["keyframe_count"]
-    policy = resolve_asset_policy(sources.get("asset_policy", {}))
+    policy = effective_asset_policy(sources)
     context = {
         "reference_versions": {record["id"]: sources["source_versions"][record["id"]] for record in references},
         "presentation_preferences": preferences,
@@ -201,7 +201,7 @@ def register_sample(root: Path, deck: Path, frame_ids: list[str], preview_pages:
         sample = {"schema_version": 1, "deck_sha256": file_hash(local_deck), "context": context,
                   "pages": pages}
         if asset_origins is not None:
-            policy = resolve_asset_policy(sources.get("asset_policy", {}))
+            policy = effective_asset_policy(sources)
             sample.update(_asset_provenance(slides, asset_origins, policy))
         sample_id = f"kf-{fingerprint(sample)}"
         destination = _sample_folder(root, sample_id)
@@ -225,17 +225,18 @@ def approve_sample(root: Path, sample_id: str, deck_sha256: str) -> dict:
 def start_adaptation(root: Path, sample_id: str) -> dict:
     folder, sample = _sample_record(root, sample_id)
     if not _is_approved(folder, sample_id, sample["deck_sha256"]):
-        raise ValueError("Approve the exact keyframe sample before starting full authoring")
+        raise ValueError("Approve the exact keyframe sample before starting the full deck")
     sources = load_ready_sources(root)
     _assert_active_context(sources, sample)
     receipt = {"schema_version": 1, "sample_id": sample_id, "deck_sha256": sample["deck_sha256"],
                "keyframe_gate": True,
                "presentation_preferences": resolve_presentation_preferences(sources.get("presentation_preferences", {})),
-               "asset_policy": resolve_asset_policy(sources.get("asset_policy", {})),
+               "asset_policy": effective_asset_policy(sources),
                "source_versions": sources["source_versions"],
                "sample_path": (folder / "sample.pptx").relative_to(root.resolve()).as_posix()}
     identifier = f"adapt-{fingerprint(receipt)}"
     path = project_path(root, f"keyframe-adaptations/{identifier}.json")
     write_json(path, receipt)
-    return {"status": "ready_for_adaptation", "adaptation_id": identifier, **receipt,
+    status = "ready_for_replication" if is_replica_only(sources) else "ready_for_adaptation"
+    return {"status": status, "adaptation_id": identifier, **receipt,
             "receipt_path": path.relative_to(root.resolve()).as_posix()}

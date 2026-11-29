@@ -112,6 +112,67 @@ class KeyframeGateTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "start-keyframe-adaptation"):
             self.command("build", self.root / "draft.json")
 
+    def test_fresh_replica_video_ignores_target_and_requires_approval(self):
+        self.content.update(file=True, value="missing-target-content.txt")
+        prepared = self.prepare(asset_policy={"allow_ai_images": True})
+        self.assertEqual(prepared["status"], "ready")
+        self.assertEqual(list(prepared["source_versions"]), ["visual"])
+        self.assertEqual(self.ingestion.call_count, 1)
+        self.assertTrue(prepared["keyframe_gate"])
+        self.assertEqual(prepared["presentation_preferences"], {
+            "priority": "fidelity_first", "change_scope": "replicate_only", "animation": "none", "keyframe_count": "auto",
+        })
+        sample = self.register()
+        with self.assertRaisesRegex(ValueError, "Approve the exact"):
+            self.start(sample)
+        with self.assertRaisesRegex(ValueError, "disabled in replicate_only"):
+            self.command("generate-assets", self.root / "draft.json")
+        with self.assertRaisesRegex(ValueError, "requires keyframe_gate approval"):
+            self.prepare(keyframe_gate=False)
+        self.approve(sample)
+        started = self.start(sample)
+        self.assertEqual(started["status"], "ready_for_replication")
+        self.assertEqual(started["source_versions"], prepared["source_versions"])
+        self.assertFalse(started["asset_policy"]["allow_ai_images"])
+        self.assertEqual(file_hash(self.root / started["sample_path"]), sample["deck_sha256"])
+
+        updated = self.prepare(presentation_preferences={"keyframe_count": 4})
+        self.assertEqual(updated["presentation_preferences"], {**prepared["presentation_preferences"], "keyframe_count": 4})
+        self.assertEqual(updated["source_versions"], prepared["source_versions"])
+        self.assertEqual(self.ingestion.call_count, 1)
+        with self.assertRaisesRegex(ValueError, "preferences changed"):
+            self.start(sample)
+
+    def test_explicit_preserve_layout_retains_content_authoring(self):
+        prepared = self.prepare(content=False, presentation_preferences={"change_scope": "preserve_layout"})
+        self.assertEqual(prepared["missing_roles"], ["content"])
+        self.assertEqual(prepared["presentation_preferences"], {
+            "priority": "fidelity_first", "change_scope": "preserve_layout", "animation": "none", "keyframe_count": "auto",
+        })
+        sample = self.register()
+        self.approve(sample)
+        with self.assertRaisesRegex(ValueError, "Source or reference input"):
+            self.start(sample)
+        prepared = self.prepare()
+        self.assertEqual(set(prepared["source_versions"]), {"visual", "content"})
+        self.assertEqual(self.start(sample)["status"], "ready_for_adaptation")
+
+    def test_unchanged_legacy_scope_and_preferences_keep_approval(self):
+        checkpoint = self.root / "checkpoints" / "01-sources.json"
+        legacy = self.prepare(presentation_preferences={"change_scope": "preserve_layout"})
+        del legacy["presentation_preferences"]
+        write_json(checkpoint, legacy)
+        sample = self.register()
+        self.approve(sample)
+        directory = self.root / sample["path"]
+        manifest_hash = file_hash(directory / "sample.json")
+        approval_hash = file_hash(directory / "approval.json")
+        prepared = self.prepare()
+        self.assertEqual(prepared["presentation_preferences"], {"keyframe_count": "auto"})
+        self.assertEqual(self.start(sample)["status"], "ready_for_adaptation")
+        self.assertEqual(file_hash(directory / "sample.json"), manifest_hash)
+        self.assertEqual(file_hash(directory / "approval.json"), approval_hash)
+
     def test_edited_return_has_its_own_approval_and_immutable_files(self):
         self.prepare(keyframe_gate=True)
         original = self.register()
@@ -258,7 +319,7 @@ class KeyframeGateTests(unittest.TestCase):
                   "sha256": file_hash(image)}
         write_json(cache / "asset.json", record)
         with patch("visual2ppt.cli.generate_asset", return_value=record) as adapter:
-            legacy = self.prepare()
+            legacy = self.prepare(keyframe_gate=False, presentation_preferences={"change_scope": "preserve_layout"})
             self.assertEqual(compile_draft(self.root, body, legacy)[1][0]["status"], "generated")
             self.command("generate-assets", draft, "--dry-run")
             adapter.assert_called_once()

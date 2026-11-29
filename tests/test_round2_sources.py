@@ -36,8 +36,10 @@ class SourceIntegrityTests(unittest.TestCase):
         }
 
     def prepare(self, *, refresh: bool = False) -> dict:
-        return prepare_sources(self.root, {"schema_version": 1, "sources": [self.content, self.reference]},
-                               self.base, refresh=refresh)
+        request = {"schema_version": 1, "keyframe_gate": False,
+                   "presentation_preferences": {"change_scope": "within_slide"},
+                   "sources": [self.content, self.reference]}
+        return prepare_sources(self.root, request, self.base, refresh=refresh)
 
     def write_paper(self, name: str, value: str) -> Path:
         path = self.base / name

@@ -4,10 +4,22 @@ The CLI consumes UTF-8 JSON with schema version `1`. A project directory stores 
 
 ## Intake request
 
+For a new concrete `reference` of kind `image` or `video`, the default
+`presentation_preferences` are `fidelity_first`, `replicate_only`, and
+`none`. A single concrete reference is sufficient. A replica reads its
+visible text, content, and layout, and ignores `content` records. Pure
+replica mode disables AI illustration generation.
+
+Explicitly set `change_scope` to `preserve_layout`, `within_slide`, or
+`restructure` to adapt the reference with new content. The example below
+chooses adaptation. A written `style` reference with content uses regular
+authoring.
+
 ```json
 {
   "schema_version": 1,
   "title": "Example deck",
+  "presentation_preferences": {"change_scope": "within_slide"},
   "sources": [
     {"id": "facts", "role": "content", "kind": "text", "value": "The content to present."},
     {"id": "reference", "role": "reference", "kind": "image", "value": "reference.png"}
@@ -19,7 +31,10 @@ Local input paths are relative to the request file; absolute input paths work as
 
 ## Keyframe sample review
 
-For a concrete video reference, set the following fields alongside `title` and `sources` in the intake request.
+New concrete video projects enable the keyframe gate by default. Video
+replicas require the gate. An explicit adaptation may set `keyframe_gate`
+to `false` for general authoring. The following example selects a three-page
+gated adaptation.
 
 ```json
 {
@@ -38,7 +53,7 @@ For a concrete video reference, set the following fields alongside `title` and `
 }
 ```
 
-See the [video workflow](video-template-workflow.md#set-the-project-preferences) for all choices. An omitted preferences object keeps the project's prior choices. An explicit preferences object replaces them. Gated projects resolve the default asset policy on preparation. Legacy ungated projects without an asset policy keep their existing illustration behavior. The CLI can accept ready visual sources before the new content is ready for the full deck.
+See the [video workflow](video-template-workflow.md#set-the-project-preferences) for all choices. Existing checkpoints keep their route unless an explicit scope changes it. A project with a saved scope can update individual preferences such as `keyframe_count` while retaining other choices. Gated projects and replicas resolve the default asset policy on preparation. A gated adaptation can prepare visual sources before the target content is ready.
 
 After preparing the sources, select distinct video frame IDs from the source checkpoint. Write them in sample slide order in a manifest such as `{"schema_version":1,"frame_ids":["reference-frame001","reference-frame002","reference-frame003"]}`. A fixed `keyframe_count` requires exactly that many IDs. The video source's `max_frames` controls extraction candidates. A fixed count can report `keyframe_candidates.status: "insufficient"` when the prepared references supply too few frames. Create one finished editable page per frame, then export the exact sample PPTX to a WPS preview folder with the slide PNGs in page order.
 
@@ -55,7 +70,13 @@ The registration command stores an immutable sample, preserves its WPS previews,
 & $visualPython -X utf8 -B $visualCli --project $visualProject start-keyframe-adaptation $sampleId
 ```
 
-For an approved user-edited sample, render and register the returned PPTX as a new sample before recording approval. The adaptation command checks the approval and returns the saved source PPTX and a receipt. Copy that file to create the full deck and reuse its slides in WPS or PowerPoint. The generic `build` command creates new slides from a draft and is disabled for these projects. Changes to the prepared reference or effective preferences or asset policy require a new approval. Explicit choices equivalent to earlier defaults preserve the approval.
+Render and register a user-edited sample as a new version before recording
+approval. After approval, `start-keyframe-adaptation` returns the saved
+PPTX path and a receipt. Its status is `ready_for_replication` for replicas
+and `ready_for_adaptation` for adaptations. Reuse the approved editable
+pages from that file. Gated projects use this approval path for the full
+deck. Changes to the prepared reference, effective preferences, or asset
+policy require a new approval. Equivalent defaults preserve it.
 
 ## Authoring draft
 

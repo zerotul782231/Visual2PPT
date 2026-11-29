@@ -14,7 +14,7 @@ from zipfile import BadZipFile
 from .assets import generate_asset
 from .handoff import make_handoff, verify_handoff
 from .io import file_hash, project_path, read_json, write_json
-from .project import ai_images_allowed, compile_draft, load_ready_sources, prepare_sources
+from .project import ai_images_allowed, compile_draft, is_replica_only, load_ready_sources, prepare_sources
 
 
 def release(root: Path, version: str | None = None) -> Path:
@@ -87,7 +87,10 @@ def build_deck(root: Path, draft_path: Path, *, from_sources: str | None = None)
     validate_style_anchors(design)
     validate_chart_sources(design, source_report)
     draft = {**draft, "source_versions": design["source_versions"], "style": design["style"]}
-    design, check = repair_layout(design, root)
+    if is_replica_only(source_report):
+        design, check = repair_layout(design, root, max_repairs=0)
+    else:
+        design, check = repair_layout(design, root)
     write_json(root / "checkpoints" / "05-layout.json", check)
     hard = [item for item in check["after"]["issues"] if item["severity"] == "hard"]
     if hard:
@@ -329,6 +332,8 @@ def run(args: argparse.Namespace) -> dict:
         return result
     if args.command == "generate-assets":
         ready = load_ready_sources(root)
+        if is_replica_only(ready):
+            raise ValueError("AI illustration generation is disabled in replicate_only projects")
         if not ai_images_allowed(ready):
             raise ValueError("AI image generation is disabled by asset_policy.allow_ai_images")
         draft = read_json(args.draft)

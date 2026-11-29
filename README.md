@@ -4,13 +4,13 @@
 
 # Visual2PPT
 
-用内容素材和视觉参考制作可在 WPS 二次编辑的 PPTX。Codex 根据参考设计幻灯片，Visual2PPT 将文字、形状、表格和图表编译成原生对象。图片可以单独替换，交接包保存来源、对象 ID 及版本。
+用视觉参考制作可在 WPS 二次编辑的 PPTX。提供具体视频或图片时，默认复刻原画面中的文字、内容和版式。文字和可识别的几何、表格、图表尽量重建成原生对象，复杂图像可作为独立裁图。也可以明确选择改编，用新内容制作幻灯片。
 
 [English quickstart](README.en.md) · [项目文档站](docs/index.html) · [静态样稿](docs/assets/visual2ppt-demo.pptx) · [DFS 关键帧样稿](docs/assets/dfs-video-sample.pptx) · [DFS 全稿](docs/assets/dfs-video-demo.pptx)
 
 ## 快速开始
 
-准备 Windows、Python 3.11 或 3.12、Codex 和 WPS 演示。基础示例使用附带的原创示意图。安装依赖时需要下载 Python 包，构建基础示例可使用本地素材。
+准备 Windows、Python 3.11 或 3.12、Codex 和 WPS 演示。下面的静态示例以明确指定的资料和参考图进行改编。安装依赖时需要下载 Python 包，构建基础示例可使用本地素材。
 
 1. 在本地仓库根目录打开 PowerShell，创建 Python 环境并安装一个仓库级技能。
 
@@ -38,7 +38,7 @@
 
 3. 在 Codex 中发送以下提示。
 
-   > 用 $visual-to-ppt，使用本仓库 .venv\Scripts\python.exe。根据 demo-run 里的 brief.txt、style-reference.png 和 illustration.png 制作三页编辑型 PPTX。保留原生文字、形状、两类图表和表格，使用已有示意图。把可编辑文件保存到 demo-run 并给我实际路径。
+   > 用 $visual-to-ppt，使用本仓库 .venv\Scripts\python.exe。明确采用改编模式，设置 change_scope 为 within_slide。以 demo-run/brief.txt 为内容，参考 style-reference.png，使用 illustration.png 制作三页可编辑 PPTX。保留原生文字、形状、两类图表和表格。把文件保存到 demo-run 并给我实际路径。
 
    打开 Codex 返回的 `versions/vNNN/deck.pptx`。在 WPS 试改文字、表格单元格和图表数据。文件显示 `needs_wps` 时，表示已完成结构检查，待 WPS 实看。
 
@@ -54,21 +54,20 @@
 
 固定稿输出为 `demo-fixed/versions/v001/deck.pptx`。每次成功构建写入新版本。对首次运行或不同草稿，可以用 `inspect-layout` 检查几何，以 `status` 查看发布状态。
 
-## 从视频关键帧改编
+## 复刻或改编视觉参考
 
-适用于参考具体视频的构图或教学顺序。将 FFmpeg 和 ffprobe 加入 PATH，在 WPS 中检查原生对象和实际放映。先制作可编辑的关键帧样稿，确认版本后再将其用于全稿。生成下面的参考视频还需要带 `libx264` 编码器的 FFmpeg。
+具体图片可以直接作为复刻来源。在新建纯复刻项目中，另给的目标资料不会进入成稿。具体视频须先制作可编辑的关键帧样稿，再批准对应版本才能继续。将 FFmpeg 和 ffprobe 加入 PATH。生成下面的参考视频还需要带 `libx264` 编码器的 FFmpeg。
 
 ### 项目设置
 
-在 `request.json` 顶层启用 `keyframe_gate`，配置 `presentation_preferences` 和 `asset_policy`。下面是自动选帧和默认素材许可的示例，与 `title`、`sources` 放在同一个对象中。
+新建具体图片或视频项目默认采用以下偏好和素材设置。可将这些字段写在 `request.json` 顶层，与 `title`、`sources` 同级。视频复刻须保留关键帧审批。
 
 ```json
 {
-  "keyframe_gate": true,
   "presentation_preferences": {
-    "priority": "quality_first",
-    "change_scope": "within_slide",
-    "animation": "explanatory",
+    "priority": "fidelity_first",
+    "change_scope": "replicate_only",
+    "animation": "none",
     "keyframe_count": "auto"
   },
   "asset_policy": {
@@ -79,13 +78,15 @@
 }
 ```
 
+需要用新资料时，显式设置 `change_scope`。可选 `preserve_layout` 保留布局、`within_slide` 调整页内对象，或 `restructure` 调整页序和章节。以文字描述风格时，可继续配合内容资料走常规创作流程。
+
 `keyframe_count` 默认为 `"auto"`，通常选 3–8 个有代表性的画面，总稿只有一两页时按总页数选。需要固定页数时，可设为 3–8 之间的整数，例如 `"keyframe_count": 5`。每个选中的画面对应一张样稿。候选画面不足时，可以补抽或指定更多时间点。
 
-三个素材开关均可省略。可使用获准的源画面裁图，默认不加入网页图片或 AI 生图。按项目分别开启后，仍需核对网页图片的来源和使用许可，对 AI 生图保留可见标记。[视频工作流](skills/visual-to-ppt/references/video-template-workflow.md)
+三个素材开关均可省略。获准的源画面裁图可以使用，网页图片与 AI 生图默认关闭。纯复刻流程禁用 AI 生图。改编时可按项目开启，在使用前核对来源和许可，对生成图保留可见标记。[视频工作流](skills/visual-to-ppt/references/video-template-workflow.md)
 
 ### 复现公开 DFS 课件
 
-英文 DFS 课件使用项目自制的参考视频，在第 1、4、7 秒对应三个样稿页面。示例将三个素材开关显式设为 `false`，用原创原生对象制作教学内容。可直接打开成稿查看，也可用以下步骤重建。[参考视频](docs/assets/dfs-reference.mp4)
+英文 DFS 课件是显式改编示例，使用 `quality_first`、`within_slide` 和 `explanatory`。自制参考视频第 1、4、7 秒对应三个样稿页面。三个素材开关均显式关闭，教学内容由原创原生对象组成。可按以下步骤重建。[参考视频](docs/assets/dfs-reference.mp4)
 
 1. 从仓库根目录创建一个新的项目目录。
 
@@ -143,9 +144,9 @@
 
 | 想做什么 | 输入与配置 |
 | --- | --- |
-| 使用文字或图片 | 将内容与视觉参考分别提供。可以使用本地图片、UTF-8 文本或书面参考。 |
+| 使用文字或图片 | 具体图片默认复刻。明确改编或使用书面风格时，分别提供内容和视觉参考。 |
 | 使用论文 | 安装 `requirements-paper.txt`。支持本地 PDF、公开 PDF、arXiv 链接或能定位公开 PDF 的出版页。请复核图表原值、单位和段落出处。 |
-| 按视频画面改编 | 将 FFmpeg 和 ffprobe 加入 PATH。访问可取得的公开 B 站来源还需 `requirements-video.txt`；若来源不可直接访问，可提供获准使用的本地视频或截图。[视频工作流](skills/visual-to-ppt/references/video-template-workflow.md) |
+| 按视频画面制作 | 将 FFmpeg 和 ffprobe 加入 PATH。访问可取得的公开 B 站来源还需 `requirements-video.txt`。若来源不可直接访问，可提供获准使用的本地视频或截图。[视频工作流](skills/visual-to-ppt/references/video-template-workflow.md) |
 | 插入原生公式 | 安装 `requirements-formula.txt`。使用本机合法安装的 Microsoft Office 转换资源。必要时把 `MML2OMML_XSL` 指向该文件，按 `doctor` 的公式状态确认。 |
 | 生成缺失示意图 | 在 Codex 配置可用的 `gpt-image-2-6` 适配器，或把 `VISUAL2PPT_IMAGE_SKILL` 指向该技能。生成图保留为独立图片，附可编辑标注。 |
 

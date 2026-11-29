@@ -26,7 +26,7 @@
       <div class="hero-copy">
         <p class="eyebrow">Windows · Codex 与 WPS</p>
         <h1 id="title">用参考素材制作<br>可编辑的 PPTX</h1>
-        <p class="hero-lede">把内容和视觉参考交给 Codex。生成的文本、形状、表格和图表可以在 WPS 中各自修改，后续也能只更新指定对象。</p>
+        <p class="hero-lede">给 Codex 一张图片或一段视频，默认按原画面的文字、内容和版式复刻。可识别的对象尽量重建为 WPS 原生对象。需要换成新内容时，可明确选择改编。</p>
         <div class="actions">
           <a class="button primary" href="#start">安装并试用</a>
           <a class="button quiet" href="./assets/visual2ppt-demo.pptx" download>下载样稿 PPTX <span aria-hidden="true">↓</span></a>
@@ -45,7 +45,7 @@
         <div class="section-heading">
           <div>
             <h2 id="sample-title">静态示例 · 室内场景资产管理</h2>
-            <p>三页演示使用虚构数据。可以尝试改标题、移动流程节点，或从图表中打开数据工作簿。</p>
+            <p>三页示例使用虚构数据，演示如何主动改编。可以尝试改标题、移动流程节点，或打开图表的数据工作簿。</p>
           </div>
           <a class="text-link" href="./assets/visual2ppt-demo.pptx" download>下载可编辑文件 <span aria-hidden="true">↓</span></a>
         </div>
@@ -70,7 +70,7 @@
       <div class="section-heading">
         <div>
           <h2 id="video-title">视频改编 · 深度优先搜索</h2>
-          <p>英文 DFS 课件以自制视频为参考。完整课件的前三页复用批准的可编辑样页。</p>
+          <p>英文 DFS 课件演示显式改编。参考视频为自制素材，完整课件前三页复用批准的可编辑样页。</p>
         </div>
         <div class="showcase-links">
           <a class="text-link" href="./assets/dfs-reference.mp4">查看 9 秒参考视频 <span aria-hidden="true">↗</span></a>
@@ -124,7 +124,8 @@ $cli = Join-Path $target 'scripts\visual2ppt_cli.py'
           <pre class="prompt" aria-label="Codex 示例提示词"><code>使用 $visual-to-ppt 和 .venv/Scripts/python.exe。
 读取 demo-run/brief.txt、
 demo-run/style-reference.png 与 demo-run/illustration.png，
-制作用于课程演示的三页可编辑 PPTX。使用提供的插图，
+明确设置 change_scope 为 within_slide，改编为三页可编辑 PPTX。
+使用 brief.txt 的内容和提供的插图，
 把工作产物写到 demo-run/presentation。</code></pre>
           <p class="hint">生成后用 WPS 打开 PPTX。要回传修改，保存编辑副本并把它和交接包一起交给 Codex，说明要改的对象。</p>
         </div>
@@ -140,11 +141,14 @@ demo-run/style-reference.png 与 demo-run/illustration.png，
       </div>
       <div class="instructions">
         <div>
-          <h3>设置自有视频项目</h3>
-          <p>示例字段写在请求文件顶层，与 <code>title</code> 和 <code>sources</code> 同级。</p>
-          <pre aria-label="关键帧与素材许可选项"><code>{
+          <h3>复刻默认值与改编选项</h3>
+          <p>具体视频默认复刻原有可见内容，另给的目标资料不参与。以下字段与 <code>title</code> 和 <code>sources</code> 同级。</p>
+          <pre aria-label="视频复刻默认值"><code>{
   "keyframe_gate": true,
   "presentation_preferences": {
+    "priority": "fidelity_first",
+    "change_scope": "replicate_only",
+    "animation": "none",
     "keyframe_count": "auto"
   },
   "asset_policy": {
@@ -153,13 +157,13 @@ demo-run/style-reference.png 与 demo-run/illustration.png，
     "allow_ai_images": false
   }
 }</code></pre>
-          <p class="hint"><code>"auto"</code> 是默认值。若要固定样稿页数，可填 3–8 之间的整数，例如 <code>5</code>。三个素材开关均可省略，上面的值为默认设置。</p>
+          <p class="hint">固定样稿页数可填 3–8 之间的整数。纯复刻关闭 AI 生图，视频仍需批准样稿。需要新内容时，显式选择 <code>preserve_layout</code>、<code>within_slide</code> 或 <code>restructure</code>。</p>
         </div>
         <div>
           <h3>生成 DFS 参考视频和样稿</h3>
           <pre aria-label="生成 DFS 视频与关键帧样稿"><code>$videoProject = '.\video-run'
 &amp; $py '.\examples\make_video_demo.py' sample $videoProject</code></pre>
-          <p>脚本准备来源记录并生成第 1、4、7 秒对应的样页。用 WPS 打开 <code>dfs-sample.pptx</code>，逐页比对和检查原生对象。放映时在第 2 页单击，确认 <code>Next visit: E</code> 出现，再按页导出 PNG 到 <code>video-run/sample-wps/</code>。</p>
+          <p>DFS 脚本显式选择 <code>within_slide</code> 和教学动画，生成第 1、4、7 秒对应的样页。用 WPS 打开 <code>dfs-sample.pptx</code> 并检查原生对象。放映时在第 2 页单击，确认 <code>Next visit: E</code> 出现，再按页导出 PNG 到 <code>video-run/sample-wps/</code>。</p>
         </div>
       </div>
       <div class="instructions review-steps">
@@ -185,7 +189,7 @@ $sample | Select-Object sample_id, deck_sha256, pages</code></pre>
       <div class="wrap section-pad support-inner">
         <div>
           <h2 id="support-title">支持范围</h2>
-          <p>按两个角色提供素材，内容决定讲什么，参考决定版式。</p>
+          <p>具体图片或视频提供复刻来源。改编和书面风格创作使用分别提供的内容与视觉参考。</p>
         </div>
         <dl class="support-list">
           <div><dt>内容</dt><dd>本地图片、文字或公开论文 PDF。论文可保留页码和来源定位。</dd></div>

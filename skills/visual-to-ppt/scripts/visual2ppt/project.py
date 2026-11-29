@@ -12,7 +12,7 @@ DEFAULT_CANVAS = {"width": 1600, "height": 900}
 _SHA256 = re.compile(r"[a-f0-9]{64}\Z")
 PRESENTATION_PREFERENCES = {
     "priority": ("quality_first", "balanced", "fidelity_first"),
-    "change_scope": ("within_slide", "restructure", "preserve_layout"),
+    "change_scope": ("replicate_only", "preserve_layout", "within_slide", "restructure"),
     "animation": ("none", "explanatory", "broad"),
 }
 DEFAULT_KEYFRAME_COUNT = "auto"
@@ -21,6 +21,10 @@ DEFAULT_ASSET_POLICY = {
     "allow_web_images": False,
     "allow_ai_images": False,
 }
+
+
+def is_replica_only(project: dict) -> bool:
+    return project.get("presentation_preferences", {}).get("change_scope") == "replicate_only"
 
 
 def resolve_presentation_preferences(preferences: dict) -> dict:
@@ -45,10 +49,17 @@ def resolve_asset_policy(policy: dict) -> dict:
     return {**DEFAULT_ASSET_POLICY, **policy}
 
 
+def effective_asset_policy(project: dict) -> dict:
+    policy = resolve_asset_policy(project.get("asset_policy", {}))
+    if is_replica_only(project):
+        policy["allow_ai_images"] = False
+    return policy
+
+
 def ai_images_allowed(sources: dict) -> bool:
-    if not sources.get("keyframe_gate") and "asset_policy" not in sources:
+    if not is_replica_only(sources) and not sources.get("keyframe_gate") and "asset_policy" not in sources:
         return True  # Preserve the prior behavior for ungated projects without a policy.
-    return resolve_asset_policy(sources.get("asset_policy", {}))["allow_ai_images"]
+    return effective_asset_policy(sources)["allow_ai_images"]
 
 
 def _presentation_settings(request: dict, previous: dict) -> dict:
@@ -57,9 +68,32 @@ def _presentation_settings(request: dict, previous: dict) -> dict:
                 if key in request or key in previous}
     if type(settings.get("keyframe_gate", False)) is not bool:
         raise ValueError("keyframe_gate must be true or false")
-    if settings.get("keyframe_gate") or "presentation_preferences" in settings:
-        settings["presentation_preferences"] = resolve_presentation_preferences(settings.get("presentation_preferences", {}))
-    if settings.get("keyframe_gate") or "asset_policy" in settings:
+    concrete = {item["kind"] for item in request.get("sources", []) if isinstance(item, dict)
+                and item.get("role") == "reference" and item.get("kind") in ("image", "video")}
+    preferences = settings.get("presentation_preferences", {})
+    saved_preferences = previous.get("presentation_preferences", {})
+    if isinstance(saved_preferences, dict) and saved_preferences.get("change_scope") and isinstance(preferences, dict):
+        preferences = {**saved_preferences, **preferences}
+    preferences = resolve_presentation_preferences(preferences)
+    empty_intake = (previous.get("status") == "needs_input" and not previous.get("sources")
+                    and not previous.get("source_history"))
+    first_concrete = bool(concrete) and (not previous or empty_intake)
+    if first_concrete:
+        preferences.setdefault("change_scope", "replicate_only")
+    replica = preferences.get("change_scope") == "replicate_only"
+    if replica or first_concrete:
+        preferences.setdefault("priority", "fidelity_first")
+        preferences.setdefault("animation", "none")
+    if "video" in concrete:
+        if replica and request.get("keyframe_gate") is False:
+            raise ValueError("A replicate_only video requires keyframe_gate approval")
+        if replica or (first_concrete and "keyframe_gate" not in settings):
+            settings["keyframe_gate"] = True
+    elif replica and concrete == {"image"} and "keyframe_gate" not in request:
+        settings.pop("keyframe_gate", None)
+    if replica or settings.get("keyframe_gate") or "presentation_preferences" in settings:
+        settings["presentation_preferences"] = preferences
+    if replica or settings.get("keyframe_gate") or "asset_policy" in settings:
         settings["asset_policy"] = resolve_asset_policy(settings.get("asset_policy", {}))
     return settings
 
@@ -69,12 +103,18 @@ def prepare_sources(root: Path, request: dict, input_dir: Path, *, refresh: bool
 
     if request.get("schema_version") != 1:
         raise ValueError("Request schema_version must be 1")
+    report_path = root / "checkpoints" / "01-sources.json"
+    previous = read_json(report_path) if report_path.is_file() else {}
+    settings = _presentation_settings(request, previous)
+    replica = is_replica_only(settings)
     items = request.get("sources", [])
     identifiers = set()
     roles = set()
     normalized = []
     for item in items:
         source = dict(item)
+        if replica and source.get("role") == "content":
+            continue
         source_id = checked_id(source["id"])
         if source_id in identifiers:
             raise ValueError(f"Duplicate source ID: {source_id}")
@@ -98,12 +138,12 @@ def prepare_sources(root: Path, request: dict, input_dir: Path, *, refresh: bool
             source["value"] = str((input_dir / value).resolve())
         normalized.append(source)
         roles.add(role)
-    report_path = root / "checkpoints" / "01-sources.json"
-    previous = read_json(report_path) if report_path.is_file() else {}
-    settings = _presentation_settings(request, previous)
     history = {key: list(versions) for key, versions in previous.get("source_history", {}).items()}
     _remember_versions(history, source_versions(previous))
-    missing = sorted({"content", "reference"} - roles)
+    required = {"reference"} if replica else {"content", "reference"}
+    missing = sorted(required - roles)
+    if replica and not missing and all(source["kind"] not in {"image", "video"} for source in normalized):
+        raise ValueError("replicate_only requires a concrete image or video reference")
     sample_ready_for_intake = settings.get("keyframe_gate") and "reference" in roles
     if sample_ready_for_intake and all(source["kind"] != "video" for source in normalized):
         raise ValueError("keyframe_gate requires a video reference")
@@ -278,6 +318,7 @@ def compile_draft(root: Path, draft: dict, sources: dict) -> tuple[dict, list[di
     if not isinstance(style, dict) or not style.get("description"):
         raise ValueError("Draft needs a style description derived from a confirmed reference")
     draft = copy.deepcopy(bind_draft_sources(draft, sources))
+    replica = is_replica_only(sources)
     allow_generated = ai_images_allowed(sources)
     style = draft["style"]
     draft.setdefault("canvas", DEFAULT_CANVAS)
@@ -286,7 +327,8 @@ def compile_draft(root: Path, draft: dict, sources: dict) -> tuple[dict, list[di
     style_frames = {}
     for source in sources["sources"]:
         for item in source.get("evidence", []):
-            if source["role"] == "content":
+            if source["role"] == "content" or (replica and source["kind"] in {"image", "video"}
+                                               and source["id"] in style["source_ids"]):
                 evidence[item["id"]] = (source, item)
         if source["role"] == "reference":
             style_ids.add(source["id"])
@@ -333,7 +375,10 @@ def compile_draft(root: Path, draft: dict, sources: dict) -> tuple[dict, list[di
                     raise ValueError(f"Unknown content evidence: {evidence_id}")
                 citations[evidence_id] = _readable_locator(evidence[evidence_id][1]["locator"])
             if obj.get("type") == "image":
-                if obj.get("slot", {}).get("kind") == "source":
+                slot_kind = obj.get("slot", {}).get("kind")
+                if replica and slot_kind == "illustration":
+                    raise ValueError(f"Replica image {obj['id']} must be reconstructed or retained from the reference")
+                if slot_kind == "source":
                     from .sources import verify_source_image
 
                     verify_source_image(root, obj, evidence)
